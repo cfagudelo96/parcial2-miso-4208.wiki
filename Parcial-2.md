@@ -131,4 +131,6 @@ El script resultante para ejecutar el random testing fue el siguiente:
 })();
 ```
 
+Desafortunadamente Mongoose no estaba guardando, por razones desconocidas, los errores, así que se decidió guardarlos en archivos de texto. Tras decidir esto el script fue modificado.
+
 ## Resultados
