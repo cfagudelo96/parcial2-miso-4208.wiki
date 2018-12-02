@@ -133,4 +133,6 @@ El script resultante para ejecutar el random testing fue el siguiente:
 
 Desafortunadamente Mongoose no estaba guardando, por razones desconocidas, los errores, así que se decidió guardarlos en archivos de texto. Tras decidir esto el script fue modificado.
 
+Se resalta en el script el hecho de que cada mutante recibe una ejecución de random testing 5 veces. Esto se debe a que se reconoce que una sola ejecución de random testing puede resultar insuficiente para identificar defectos, dada la naturaleza de este tipo de pruebas.
+
 ## Resultados
