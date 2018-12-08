@@ -22,7 +22,7 @@ Teniendo en cuenta que esta aplicación es una aplicación Android, empiezo por 
 * Random testing.
 * Pruebas End to End con BDT.
 * Visual regression testing.
-* Pruebas automatizadas con herramientas de Record and Replay.
+
 Esto se debe a que fueron estos más que todo los tipos de pruebas automáticas que desarrollamos en el curso para aplicaciones Android.
 
 ## Implementación
