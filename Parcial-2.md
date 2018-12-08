@@ -364,3 +364,6 @@ function execute() {
 execute();
 ```
 ## Resultados
+Se ejecutaron las pruebas aleatorias durante un periodo de apróximadamente 18 horas. Durante este periodo se encontraron 526 errores en los mutantes. Los reportes individuales que indican el mutante que falló, la semilla que generó el error de ejecución y el log de error de la ejecución pueden encontrarse en el archivo reports.zip de la carpeta random.
+
+Las pruebas BDD y el VRT sobre los screenshots de los mutantes que habían sido ejecutados se llevaron a cabo durante un periodo de aproximadamente 5 horas. Durante este periodo de tiempo se pudieron ejecutar las pruebas BDD hasta el mutante 412. Durante este tiempo 34 mutantes reportaron errores, estos reportes que incluyen la descripción del fallo de la prueba según Calabash, pueden encontrarse en el archivo bdt-reports.zip. También durante este periodo de tiempo, pocos mutantes reportaron errores de VRT con las pruebas realizadas. Los screenshots que reportaron una diferencia mayor al 10% con VRT pueden encontrarse en la carpeta bdt/vrt-errors.
