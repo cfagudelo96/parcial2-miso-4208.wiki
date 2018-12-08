@@ -287,4 +287,80 @@ Con este nuevo step podía modificar mis steps definition para tomar screenshots
 De este modo, al ejecutar mi script de pruebas sobre el baseline obtendría los screenshots de la versión baseline, mientras que al ejecutarlos sobre cada uno de los mutantes obtendría los screenshots de su ejecución.
 
 Luego, antes de pasar a la ejecución del siguiente mutante, simplemente copio los screenshots resultantes de su ejecución a una carpeta que corresponda únicamente a sus screenshots para poder identificar a qué mutante corresponde cada uno de los screenshots generados.
+
+Para realizar este proceso de copiado de datos en el script de ejecución del baseline:
+1. Se modificó la función de instalación para que generara una carpeta en la cual guardar los screenshots del baseline añadiendo la siguiente linea: `FileUtils.mkdir(SCREENSHOTS_FOLDER)` donde `SCREENSHOTS_FOLDER = './screenshots/baseline'.freeze`
+2. Se modificó la función de desinstalación para que moviera todos los screenshots generados durante la ejecución de Calabash a la carpeta correspondiente con la siguiente linea: `FileUtils.mv(Dir['./*.png'], SCREENSHOTS_FOLDER)`.
+
+En cuanto al script de ejecución de pruebas BDD en los mutantes, se modificó de la siguiente forma para guardar los screenshots tomados durante la ejecución de las pruebas:
+1. Se añadió la siguiente función:
+```
+def get_screenshots_folder(index)
+  "./screenshots/mutant#{index}"
+end
+```
+2. La función de instalación se modificó y quedó de la siguiente forma:
+```
+def install_mutant_apk(mutant)
+  FileUtils.cp("#{get_mutant_folder(mutant)}/#{APK_NAME}", './')
+  FileUtils.mkdir(get_screenshots_folder(mutant))
+  modify_apk_for_calabash
+  system("calabash-android resign #{APK_NAME}")
+end
+```
+3. La función de desinstalación se modificó y quedó de la siguiente forma:
+```
+def uninstall_app(mutant)
+  File.delete("./#{APK_NAME}")
+  FileUtils.mv(Dir['./*.png'], get_screenshots_folder(mutant))
+end
+```
+
+Teniendo ya los screenshots del baseline junto con los screenshots de cada uno de los mutantes, se realizó el siguiente script en un proyecto Nodejs distinto para ejecutar las comparaciones y guardar la imagen de comparación visual si la diferencia superaba un threshold del 10%:
+
+```
+const resemble = require('resemblejs');
+const fs = require('fs');
+const find = require('find');
+
+const differenceThreshold = 0.1;
+
+function getMutantScreenshotsFolder(mutant) {
+  return `../bdt/screenshots/mutant${mutant}`;
+}
+
+function getDiff(mutant) {
+  find.file(getMutantScreenshotsFolder(mutant), mutantScreenshots => {
+    mutantScreenshots.forEach(mutantScreenshot => {
+      const filenameSplit = mutantScreenshot.split('/');
+      const filename = filenameSplit[filenameSplit.length - 1];
+      const baselineScreenshot = `../bdt/screenshots/baseline/${filename}`;
+
+      resemble(mutantScreenshot)
+        .compareTo(baselineScreenshot)
+        .ignoreLess()
+        .onComplete(function (data) {
+          const misMatchPercentage = data.misMatchPercentage;
+          if (parseFloat(misMatchPercentage) > differenceThreshold) {
+            const filenameWithoutExtension = filename.split('.')[0];
+            fs.writeFileSync(
+              `${getMutantScreenshotsFolder(mutant)}/${filenameWithoutExtension}-comparison.png`,
+              data.getBuffer()
+            );
+          }
+        });
+    });
+  });
+}
+
+function execute() {
+  for (let mutant = 0; mutant < 5000; mutant++) {
+    if (fs.existsSync(getMutantScreenshotsFolder(mutant))) {
+      getDiff(mutant);
+    }
+  }
+}
+
+execute();
+```
 ## Resultados
