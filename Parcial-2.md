@@ -135,4 +135,156 @@ Desafortunadamente Mongoose no estaba guardando, por razones desconocidas, los e
 
 Se resalta en el script el hecho de que cada mutante recibe una ejecución de random testing 5 veces. Esto se debe a que se reconoce que una sola ejecución de random testing puede resultar insuficiente para identificar defectos, dada la naturaleza de este tipo de pruebas.
 
+### Implementación BDT
+Decidí hacer uso de Calabash para la ejecución de pruebas BDT. Para este propósito decidí que la forma en la que debería hacer pruebas BDT sería la siguiente:
+1. Instalar Ruby y las gemas necesarias para la ejecución de Calabash.
+2. Crear un conjunto de pruebas BDT realizadas a partir del APK baseline.
+3. Crear un script que ejecute las pruebas realizadas para el APK baseline en cada uno de los mutantes. El script deberá además guardar el registro de fallo de ejecución de la prueba en caso de que llegue a fallar denotando cuál fue el mutante que falló y guardando el log que da Calabash en una prueba no exitosa.
+4. Ejecutar el script y obtener los resultados.
+
+El primer paso resultó un poco tedioso puesto que no es claro la versión de Ruby que requiere Calabash para su correcto funcionamiento. Para el segundo paso se empezó únicamente con una prueba para poder validar el funcionamiento correcto de los demás pasos, además, para automatizar la ejecución de este paso se decidió crear un script de Ruby que hiciera el proceso. El script desarrollado es el siguiente:
+
+```
+require 'open3'
+
+BASELINE_APK =
+  '/Users/cfagudelo/Documents/Projects/parcial2/baseline/com.evancharlton.mileage_3110.apk'.freeze
+ADB_FOLDER = '/Users/cfagudelo/Library/Android/sdk/platform-tools'.freeze
+
+APP_PACKAGE_NAME = 'com.evancharlton.mileage'.freeze
+APP_DECODED_FOLDER = "./#{APP_PACKAGE_NAME}_3110".freeze
+APK_NAME = "#{APP_PACKAGE_NAME}_3110.apk".freeze
+
+def uninstall_app
+  File.delete("./#{APK_NAME}")
+end
+
+def install_apk
+  FileUtils.cp(BASELINE_APK.to_s, './')
+  modify_apk_for_calabash
+  system("calabash-android resign #{APK_NAME}")
+end
+
+def modify_apk_for_calabash
+  system("java -jar apktool_2.3.4.jar d #{APK_NAME}")
+  FileUtils.cp_r(
+    './ModifiedAndroidManifest.xml',
+    "#{APP_DECODED_FOLDER}/AndroidManifest.xml",
+    remove_destination: true
+  )
+  File.delete("./#{APK_NAME}")
+  system("java -jar apktool_2.3.4.jar b #{APP_DECODED_FOLDER}")
+  FileUtils.cp("#{APP_DECODED_FOLDER}/dist/#{APK_NAME}", './')
+  FileUtils.remove_dir(APP_DECODED_FOLDER, force: true)
+end
+
+def execute_tests
+  stdout, stderr, status = Open3.capture3("calabash-android run #{APK_NAME}")
+  return if status.success?
+
+  File.open("./bdt-reports/baseline-#{Time.now.to_i}.txt", 'w') do |file|
+    file.write(stdout)
+    file.write(stderr)
+  end
+end
+
+install_apk
+execute_tests
+uninstall_app
+```
+
+Decidí realizar el script en Ruby aprovechando el hecho de que Calabash está también desarrollado en este lenguaje. Tratando de ejecutar pruebas BDT con Calabash en el APK baseline me daba cuenta de que no estaba funcionando el proceso aprendido durante los talleres. Consultando con un compañero (José Silva Ariza) me explicó que para que Calabash funcionara el APK debía tener permiso a Internet. 
+
+Teniendo esta restricción entonces añadí la función que en el script se ve con nombre `modify_apk_for_calabash`. Esta función utiliza la librería apktool para descomprimir el apk, reemplaza en los archivos descomprimidos el `AndroidManifest.xml` original con una copia que añade el permiso a internet agregando el tag `<uses-permission android:name="android.permission.INTERNET"/>` y luego vuelve a generar el APK correspondiente, haciendo también uso de la librería de apktool.
+
+El proceso del script de ejecución de Calabash para la aplicación baseline se modificó un poco para automatizar la ejecución de las pruebas sobre los distintos mutantes. La modificación consistió básicamente en realizar el siguiente proceso de forma iterativa:
+1. Por cada mutante existente:
+    1. Realizar mi proceso de instalación (copiar en el directorio del proyecto el APK del mutante).
+    2. Modificar el APK para que funcione correctamente con Calabash.
+    3. Ejecutar las pruebas BDT ya definidas para el baseline.
+    4. Guardar el resultado de la ejecución.
+
+El script desarrollado que realiza dicho proceso es el siguiente:
+
+```
+require 'open3'
+
+MUTANTS_FOLDER = '/Users/cfagudelo/Documents/Projects/parcial2'.freeze
+ADB_FOLDER = '/Users/cfagudelo/Library/Android/sdk/platform-tools'.freeze
+
+APP_PACKAGE_NAME = 'com.evancharlton.mileage'.freeze
+APP_DECODED_FOLDER = "./#{APP_PACKAGE_NAME}_3110".freeze
+APK_NAME = "#{APP_PACKAGE_NAME}_3110.apk".freeze
+
+def get_mutant_folder(index)
+  "#{MUTANTS_FOLDER}/#{APP_PACKAGE_NAME}-mutant#{index}"
+end
+
+def uninstall_app
+  File.delete("./#{APK_NAME}")
+end
+
+def install_mutant_apk(mutant_folder)
+  FileUtils.cp("#{mutant_folder}/#{APK_NAME}", './')
+  modify_apk_for_calabash
+  system("calabash-android resign #{APK_NAME}")
+end
+
+def modify_apk_for_calabash
+  system("java -jar apktool_2.3.4.jar d #{APK_NAME}")
+  FileUtils.cp_r(
+    './ModifiedAndroidManifest.xml',
+    "#{APP_DECODED_FOLDER}/AndroidManifest.xml",
+    remove_destination: true
+  )
+  File.delete("./#{APK_NAME}")
+  system("java -jar apktool_2.3.4.jar b #{APP_DECODED_FOLDER}")
+  FileUtils.cp("#{APP_DECODED_FOLDER}/dist/#{APK_NAME}", './')
+  FileUtils.remove_dir(APP_DECODED_FOLDER, force: true)
+end
+
+def execute_calabash_tests(mutant)
+  stdout, stderr, status = Open3.capture3("calabash-android run #{APK_NAME}")
+  return if status.success?
+
+  File.open("./bdt-reports/mutant#{mutant}-#{Time.now.to_i}.txt", 'w') do |file|
+    file.write(stdout)
+    file.write(stderr)
+  end
+end
+
+(0..5000).each do |i|
+  mutant_folder = get_mutant_folder(i)
+  next unless File.directory?(mutant_folder)
+
+  install_mutant_apk(mutant_folder)
+  execute_calabash_tests(i)
+  uninstall_app
+end
+```
+
+### Implementación VRT
+Mientras realizaba las pruebas de BDT busqué un step que me permitiera tomar un screenshot de lo que estaba ocurriendo en la ejecución y lo encontré en el step `Then /^I take a screenshot$/` pero sentí la necesidad de renombrar el screenshot tomado por Calabash. Para tal fin decidí ingresar al código fuente de Calabash para crear mi propio step definition y cree el siguiente step en el archivo `screenshot_steps.rb`:
+
+```
+Then /^I take a screenshot with filename "([^\"]*)"$/ do |filename|
+  screenshot_embed(name: filename)
+end
+```
+Con este nuevo step podía modificar mis steps definition para tomar screenshots y ponerle un nombre que me permitiera identificarlas, de esta forma simplemente modificaba mis pruebas BDT para hacer uso después de cada paso de mi nuevo step. Por ejemplo:
+```
+  Scenario: I can register a valid fillup
+    When I enter "5" into input field number 1
+    And I take a screenshot with filename "screenshot_fillup1"
+    And I enter "5" into input field number 2
+    And I take a screenshot with filename "screenshot_fillup2"
+    And I enter "5" into input field number 3
+    And I take a screenshot with filename "screenshot_fillup3"
+    And I press the "Save Fillup" button
+    And I take a screenshot with filename "screenshot_fillup4"
+    Then I should see "5,00 g"
+```
+De este modo, al ejecutar mi script de pruebas sobre el baseline obtendría los screenshots de la versión baseline, mientras que al ejecutarlos sobre cada uno de los mutantes obtendría los screenshots de su ejecución.
+
+Luego, antes de pasar a la ejecución del siguiente mutante, simplemente copio los screenshots resultantes de su ejecución a una carpeta que corresponda únicamente a sus screenshots para poder identificar a qué mutante corresponde cada uno de los screenshots generados.
 ## Resultados
